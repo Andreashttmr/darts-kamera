@@ -2,13 +2,13 @@
 // Beide Teile sind getrennt: Die Erkennung meldet nur Treffervorschläge, die Spiellogik
 // zählt ausschließlich bestätigte Würfe.
 
-import { GameSession } from '../core/rules.js';
-import { suggestion } from '../core/checkout.js';
-import { outcomeSpeech, fieldSpeech } from '../core/announce.js';
-import { fieldLabel, parseField, MISS, calibrationModelPoints, CALIBRATION_TARGETS, SEGMENTS } from '../core/board.js';
-import { computeHomography, applyH, reprojectionError, estimatePose, mul3 } from '../core/homography.js';
-import { DartDetector } from '../vision/detector.js';
-import { Camera, imageQuality } from '../vision/camera.js';
+import { GameSession } from './rules.js';
+import { suggestion } from './checkout.js';
+import { outcomeSpeech, fieldSpeech } from './announce.js';
+import { fieldLabel, parseField, MISS, calibrationModelPoints, CALIBRATION_TARGETS, SEGMENTS } from './board.js';
+import { computeHomography, applyH, reprojectionError, estimatePose, mul3 } from './homography.js';
+import { DartDetector } from './detector.js';
+import { Camera, imageQuality } from './camera.js';
 import { drawBoardOverlay, drawMarker } from './overlay.js';
 import { Speaker } from './speech.js';
 

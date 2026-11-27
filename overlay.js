@@ -1,6 +1,6 @@
 // Kontrollüberlagerung: Bull, Ringe, Segmentdrähte, Zahlen – per Homographie ins Bild projiziert.
-import { applyH } from '../core/homography.js';
-import { RADII, SEGMENTS } from '../core/board.js';
+import { applyH } from './homography.js';
+import { RADII, SEGMENTS } from './board.js';
 
 export function drawBoardOverlay(ctx, H, { lineWidth = 1.5, alpha = 0.9, highlight20 = true } = {}) {
   ctx.save();

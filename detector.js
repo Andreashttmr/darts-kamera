@@ -13,8 +13,8 @@
 // Danach wird das aktuelle Bild zur neuen Referenz: jeder Dart wird genau einmal gezählt.
 // Reine Rechenlogik auf RGBA-Arrays – läuft im Browser und in Node (Tests).
 
-import { applyH, invert3, mmPerPixel, estimatePose } from '../core/homography.js';
-import { fieldAt, fieldsInDisc, RADII } from '../core/board.js';
+import { applyH, invert3, mmPerPixel, estimatePose } from './homography.js';
+import { fieldAt, fieldsInDisc, RADII } from './board.js';
 
 export const DEFAULTS = {
   diffHigh: 28, // Pixeländerung (0..255), ab der ein Pixel sicher "neu" ist
