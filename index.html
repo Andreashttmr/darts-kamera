@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Darts">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<title>Darts Kamera</title>
+</head>
+<body>
+<div id="app">
+
+  <!-- ===== Start ===== -->
+  <section id="screen-home" class="screen active" aria-label="Start">
+    <header class="topbar"><h1>Darts</h1><span class="muted small" id="calib-info"></span></header>
+    <div class="home-body">
+      <div class="card">
+        <h2>Spieler</h2>
+        <ol id="player-list" class="player-list"></ol>
+        <button class="btn ghost" id="btn-add-player" type="button">+ Spieler hinzufügen</button>
+      </div>
+      <div class="card">
+        <h2>Spiel</h2>
+        <div class="seg" id="seg-score" role="radiogroup" aria-label="Startpunkte">
+          <button type="button" data-v="301">301</button><button type="button" data-v="501">501</button><button type="button" data-v="701">701</button>
+        </div>
+        <div class="seg" id="seg-out" role="radiogroup" aria-label="Out-Modus">
+          <button type="button" data-v="double">Double Out</button><button type="button" data-v="straight">Straight Out</button>
+        </div>
+        <label class="row">Legs zum Sieg
+          <select id="sel-legs"><option value="0">endlos</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
+        </label>
+        <label class="row">Ansagen <input type="checkbox" id="chk-sound" class="switch"></label>
+      </div>
+      <div class="home-actions">
+        <button class="btn primary big" id="btn-start" type="button">Spiel starten</button>
+        <button class="btn" id="btn-setup" type="button">Kamera einrichten &amp; kalibrieren</button>
+        <button class="btn ghost" id="btn-manual" type="button">Ohne Kamera spielen (Eingabe per Tippen)</button>
+        <button class="btn ghost" id="btn-resume" type="button" hidden>Letztes Spiel fortsetzen</button>
+      </div>
+      <p class="muted small privacy">Das Kamerabild wird nur auf diesem Gerät ausgewertet. Es werden keine Aufnahmen gespeichert oder übertragen. Kein Konto nötig.</p>
+    </div>
+  </section>
+
+  <!-- ===== Einrichtung ===== -->
+  <section id="screen-setup" class="screen" aria-label="Einrichtung">
+    <header class="topbar"><button class="btn icon" data-nav="home" aria-label="Zurück">‹</button><h1>Kamera einrichten</h1></header>
+    <div class="split">
+      <div class="stage-slot big" data-slot="setup"></div>
+      <div class="panel">
+        <div class="metrics" id="setup-metrics"></div>
+        <ol class="guide">
+          <li><b>Handy fest montieren</b> (Stativ oder Halterung), Querformat, Rückkamera aufs Board. Nicht in die Wurflinie stellen.</li>
+          <li><b>Winkel:</b> seitlich versetzt, ca. 30–45° zur Boardachse, etwa auf Höhe des Bulls. So ragen die Darts schräg aus dem Board und die Spitze bleibt sichtbar.</li>
+          <li><b>Abstand:</b> ca. 50–80 cm. Das ganze Board inkl. Zahlenring soll gut zwei Drittel der Bildhöhe füllen. Kein Digitalzoom.</li>
+          <li><b>Licht:</b> hell und gleichmäßig, am besten ein LED-Ringlicht um das Board. Kein Fenster oder Gegenlicht im Bild, harte Schatten vermeiden.</li>
+          <li><b>Strom:</b> Handy ans Ladekabel. Die App hält den Bildschirm an.</li>
+        </ol>
+        <label class="row">Kamera <select id="sel-camera"></select></label>
+        <label class="row">Auswertung <select id="sel-proc"><option value="1280">Hoch (1280 px)</option><option value="960">Normal (960 px, schneller)</option><option value="1920">Maximal (1920 px)</option></select></label>
+        <button class="btn primary big" id="btn-to-calib" type="button">Weiter zur Kalibrierung</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Kalibrierung ===== -->
+  <section id="screen-calib" class="screen" aria-label="Kalibrierung">
+    <header class="topbar"><button class="btn icon" data-nav="setup" aria-label="Zurück">‹</button><h1>Kalibrierung</h1></header>
+    <div class="split calib-split">
+      <div class="stage-slot big" data-slot="calib"></div>
+      <div class="panel">
+        <p id="calib-instruction" class="instruction"></p>
+        <span id="calib-quality" class="chip"></span>
+        <svg id="calib-diagram" viewBox="-110 -110 220 220" class="diagram" aria-hidden="true"></svg>
+        <div class="btn-grid">
+          <button class="btn" id="btn-rot-left" type="button">20 ⟲ Segment</button>
+          <button class="btn" id="btn-rot-right" type="button">20 ⟳ Segment</button>
+          <button class="btn" id="btn-fine-left" type="button">⟲ 0,5°</button>
+          <button class="btn" id="btn-fine-right" type="button">⟳ 0,5°</button>
+        </div>
+        <button class="btn ghost" id="btn-calib-reset" type="button">Punkte neu setzen</button>
+        <p class="muted small">Ziehe die Punkte, bis die farbigen Linien genau auf den Drähten liegen. Die Lupe zeigt die Stelle vergrößert. Liegt die gelbe 20 falsch, drehe mit den Segment-Tasten.</p>
+        <button class="btn primary big" id="btn-calib-save" type="button" disabled>Board ist leer – übernehmen</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Spiel ===== -->
+  <section id="screen-game" class="screen" aria-label="Spiel">
+    <header class="topbar game-top">
+      <span id="game-info" class="muted"></span>
+      <span id="cam-status" class="chip"></span>
+      <button class="btn icon" id="btn-menu" aria-label="Menü">☰</button>
+    </header>
+    <div class="game-grid">
+      <div class="score-col">
+        <div class="active-card" id="active-card">
+          <div class="active-head"><span id="active-name" class="active-name"></span><span id="active-legs" class="legs"></span></div>
+          <div id="active-rest" class="rest">501</div>
+          <div class="turn-darts" id="turn-darts"></div>
+          <div id="checkout" class="checkout"></div>
+        </div>
+        <div id="others" class="others"></div>
+      </div>
+      <div class="cam-col">
+        <div class="stage-slot small" data-slot="game"></div>
+        <div id="removal-banner" class="banner" hidden>
+          <span>Darts ziehen – danach geht es weiter.</span>
+          <button class="btn" id="btn-release" type="button">Freigeben</button>
+        </div>
+        <div id="alert-banner" class="banner danger" hidden></div>
+      </div>
+    </div>
+    <nav class="actions">
+      <button class="btn act" id="btn-correct" type="button">Korrigieren</button>
+      <button class="btn act" id="btn-miss" type="button">Fehlwurf</button>
+      <button class="btn act" id="btn-undo" type="button">Rückgängig</button>
+      <button class="btn act ghost" id="btn-enter" type="button" title="Treffer per Hand eingeben">＋</button>
+    </nav>
+  </section>
+
+  <!-- ===== Gemeinsame Kamerabühne (wird zwischen den Ansichten verschoben) ===== -->
+  <div id="stage" class="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div id="handles"></div>
+    <canvas id="loupe" width="160" height="160" hidden></canvas>
+    <div id="stage-msg" class="stage-msg" hidden></div>
+  </div>
+
+  <!-- ===== Bestätigen (unsicherer Treffer) ===== -->
+  <div id="sheet-confirm" class="sheet" hidden>
+    <div class="sheet-body">
+      <h2 id="confirm-title">Treffer bestätigen</h2>
+      <p id="confirm-reason" class="muted"></p>
+      <canvas id="confirm-crop" width="240" height="240"></canvas>
+      <div id="confirm-cands" class="cands"></div>
+      <div class="btn-row">
+        <button class="btn" id="btn-confirm-other" type="button">Anderes Feld…</button>
+        <button class="btn danger" id="btn-confirm-miss" type="button">Fehlwurf</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Feldauswahl ===== -->
+  <div id="sheet-picker" class="sheet" hidden>
+    <div class="sheet-body">
+      <h2 id="picker-title">Treffer eingeben</h2>
+      <div id="picker-darts" class="picker-darts"></div>
+      <div class="seg" id="seg-mult">
+        <button type="button" data-v="1">Single</button><button type="button" data-v="2">Double</button><button type="button" data-v="3">Triple</button>
+      </div>
+      <div class="numgrid" id="numgrid"></div>
+      <div class="btn-row">
+        <button class="btn" data-field="25" type="button">25</button>
+        <button class="btn" data-field="Bull" type="button">Bull</button>
+        <button class="btn danger" data-field="0" type="button">Fehlwurf</button>
+        <button class="btn ghost" id="btn-picker-cancel" type="button">Abbrechen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Menü ===== -->
+  <div id="sheet-menu" class="sheet" hidden>
+    <div class="sheet-body">
+      <h2>Menü</h2>
+      <label class="row">Ansagen <input type="checkbox" id="chk-sound-2" class="switch"></label>
+      <button class="btn" id="btn-cam-big" type="button">Kamerabild groß / klein</button>
+      <button class="btn" id="btn-recalib" type="button">Neu kalibrieren</button>
+      <button class="btn" id="btn-accept-scene" type="button">Aktuelles Bild als Referenz übernehmen</button>
+      <button class="btn danger" id="btn-end-game" type="button">Spiel beenden</button>
+      <button class="btn ghost" id="btn-menu-close" type="button">Schließen</button>
+      <p class="muted small" id="debug-info"></p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+</div>
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>
