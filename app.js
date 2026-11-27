@@ -9,6 +9,7 @@ import { fieldLabel, parseField, MISS, calibrationModelPoints, CALIBRATION_TARGE
 import { computeHomography, applyH, reprojectionError, estimatePose, mul3 } from './homography.js';
 import { DartDetector } from './detector.js';
 import { Camera, imageQuality } from './camera.js';
+import { displayRect, autoCrop } from './crop.js';
 import { drawBoardOverlay, drawMarker } from './overlay.js';
 import { Speaker } from './speech.js';
 
@@ -37,6 +38,7 @@ const settings = Object.assign({
   legsToWin: 0,
   sound: true,
   procWidth: 1280,
+  zoom: 'auto', // '1' | '1.5' | '2' | '3' | 'auto'
   cameraId: null,
 }, store.get('settings', {}));
 
@@ -179,6 +181,7 @@ async function ensureCamera() {
     }
   }
   stageMsg(null);
+  applyZoom();
   await fillCameraSelect();
   requestAnimationFrame(resizeOverlay);
   startLoop();
@@ -228,15 +231,70 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 document.addEventListener('click', keepAwake, { once: true });
 
 // ---------------------------------------------------------------- Darstellung Video <-> Koordinaten
+// Rechteck des GESAMTEN Videobilds in der Bühne; bei Zoom ist es größer als die Bühne
+// und so verschoben, dass der Ausschnitt die Bühne füllt.
 function videoRect() {
   const st = $('#stage');
   const v = $('#video');
   const W = st.clientWidth, H = st.clientHeight;
   const vw = v.videoWidth || 16, vh = v.videoHeight || 9;
-  const s = Math.min(W / vw, H / vh);
-  const dw = vw * s, dh = vh * s;
-  return { x: (W - dw) / 2, y: (H - dh) / 2, w: dw, h: dh, W, H };
+  return displayRect(app.camera?.crop || { z: 1 }, vw, vh, W, H);
 }
+
+function layoutVideo() {
+  const r = videoRect();
+  const v = $('#video');
+  v.style.left = r.x + 'px';
+  v.style.top = r.y + 'px';
+  v.style.width = r.w + 'px';
+  v.style.height = r.h + 'px';
+}
+
+// ---------------------------------------------------------------- Zoom
+function boardBoxNorm() {
+  const pts = app.calib?.points;
+  if (!pts || pts.some((p) => !p) || !app.camera?.ready) return null;
+  const { vw, vh } = app.camera.videoSize;
+  try {
+    const H = homographyFor(pts, { w: vw, h: vh });
+    const pose = estimatePose(H, vw, vh);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 48) * 2 * Math.PI;
+      const pz = [applyH(H, 228 * Math.cos(a), 228 * Math.sin(a)), pose.project(228 * Math.cos(a), 228 * Math.sin(a), 120)];
+      for (const [u, v] of pz) { x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+    }
+    return { x0: Math.max(0, x0 / vw), y0: Math.max(0, y0 / vh), x1: Math.min(1, x1 / vw), y1: Math.min(1, y1 / vh) };
+  } catch { return null; }
+}
+
+function computeCrop(zoom = settings.zoom) {
+  const pts = app.calib?.points;
+  if (zoom === 'auto') {
+    const box = boardBoxNorm();
+    return box ? autoCrop(box) : { cx: 0.5, cy: 0.5, z: 1 };
+  }
+  const bull = pts?.[4];
+  return { cx: bull ? bull[0] : 0.5, cy: bull ? bull[1] : 0.5, z: Number(zoom) || 1 };
+}
+
+function applyZoom() {
+  if (app.camera) app.camera.setCrop(computeCrop());
+  for (const seg of $$('.seg-zoom')) for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === settings.zoom);
+  const z = app.camera?.crop?.z || 1;
+  for (const el of $$('.zoom-info')) el.textContent = `Aktuell ${z.toFixed(1).replace('.', ',')}×` + (settings.zoom === 'auto' && !boardBoxNorm() ? ' (Auto greift nach der Kalibrierung)' : '');
+  requestAnimationFrame(resizeOverlay);
+  if (app.screen === 'calib') updateCalibUI();
+}
+
+for (const seg of $$('.seg-zoom')) seg.addEventListener('click', (e) => {
+  const v = e.target.dataset?.v;
+  if (!v) return;
+  settings.zoom = v;
+  saveSettings();
+  app.calibActive = false; // Ausschnitt geändert: Kalibrierung muss neu übernommen werden
+  applyZoom();
+});
 const normToDisp = ([nx, ny], r = videoRect()) => [r.x + nx * r.w, r.y + ny * r.h];
 const dispToNorm = ([x, y], r = videoRect()) => [(x - r.x) / r.w, (y - r.y) / r.h];
 
@@ -246,6 +304,7 @@ function resizeOverlay() {
   const dpr = window.devicePixelRatio || 1;
   c.width = Math.max(1, st.clientWidth * dpr);
   c.height = Math.max(1, st.clientHeight * dpr);
+  layoutVideo();
   layoutHandles();
 }
 window.addEventListener('resize', () => requestAnimationFrame(resizeOverlay));
@@ -338,8 +397,8 @@ function enterCalib() {
   if (!app.calib) app.calib = { points: [null, null, null, null, null], rotation: 0 };
   if (!app.calib.points) app.calib.points = [null, null, null, null, null];
   drawDiagram();
+  if (!app.camera?.ready) ensureCamera(); else applyZoom();
   updateCalibUI();
-  if (!app.camera?.ready) ensureCamera();
 }
 
 function nextMissing() { return app.calib.points.findIndex((p) => !p); }
@@ -356,15 +415,16 @@ function updateCalibUI() {
   if (k >= 0) { q.textContent = `${5 - (k < 0 ? 5 : app.calib.points.filter(Boolean).length)} Punkte fehlen`; q.className = 'chip'; return; }
   const ps = app.camera?.procSize || { width: 1280, height: 720 };
   try {
-    const H = homographyFor(app.calib.points, { w: ps.width, h: ps.height });
     const model = calibrationModelPoints(app.calib.rotation);
-    const err = reprojectionError(H, model, app.calib.points.map(([x, y]) => [x * ps.width, y * ps.height]));
+    const procPts = app.calib.points.map((p) => (app.camera?.ready ? app.camera.normToProc(p) : [p[0] * ps.width, p[1] * ps.height]));
+    const H = computeHomography(model, procPts);
+    const err = reprojectionError(H, model, procPts);
     const pose = estimatePose(H, ps.width, ps.height);
     const [a] = applyH(H, -170, 0), [b] = applyH(H, 170, 0);
     const [, c] = applyH(H, 0, -170), [, d] = applyH(H, 0, 170);
     const size = Math.round(Math.max(Math.abs(b - a), Math.abs(d - c)));
     const good = err < 2 && size > 300 && pose.viewAngleDeg < 65;
-    q.textContent = `Abweichung ${err.toFixed(1)} px · Board ${size} px · Winkel ${Math.round(pose.viewAngleDeg)}°`;
+    q.textContent = `Abweichung ${err.toFixed(1)} px · Board ${size} px ausgewertet · Winkel ${Math.round(pose.viewAngleDeg)}° · Zoom ${(app.camera?.crop?.z || 1).toFixed(1).replace('.', ',')}×`;
     q.className = 'chip ' + (good ? 'ok' : err > 4 || size < 220 || pose.viewAngleDeg > 70 ? 'bad' : 'warn');
     app.calibQuality = { err, size, angle: pose.viewAngleDeg };
   } catch { q.textContent = 'Punkte ungültig'; q.className = 'chip bad'; }
@@ -426,6 +486,7 @@ $('#stage').addEventListener('pointerdown', (e) => {
       i = best;
     } else {
       app.calib.points[i] = dispToNorm(pos, r);
+      if (nextMissing() < 0 && settings.zoom !== '1') { applyZoom(); store.set('calib', app.calib); updateCalibUI(); return; }
     }
   }
   const [hx, hy] = normToDisp(app.calib.points[i], r);
@@ -502,8 +563,10 @@ $('#btn-calib-save').onclick = async () => {
 };
 
 function activateCalibration() {
+  app.camera.setCrop(computeCrop()); // Ausschnitt festlegen, dann in Ausschnitt-Pixel umrechnen
   const ps = app.camera.procSize;
-  const H = homographyFor(app.calib.points, { w: ps.width, h: ps.height });
+  const model = calibrationModelPoints(app.calib.rotation || 0);
+  const H = computeHomography(model, app.calib.points.map((p) => app.camera.normToProc(p)));
   app.detector.setCalibration(H, ps.width, ps.height);
   const frame = app.camera.grab();
   app.detector.setEmptyReference(frame);
@@ -526,8 +589,8 @@ app.detector.on((ev) => {
 function onDetection(det) {
   if (app.screen !== 'game' || !app.game || app.game.state.matchWinner !== null) return;
   if (awaitingRemoval()) return;
-  const ps = app.camera.procSize;
-  const entry = { det, nx: det.tip[0] / ps.width, ny: det.tip[1] / ps.height, crop: makeCrop(det) };
+  const [nx, ny] = app.camera.procToNorm(det.tip);
+  const entry = { det, nx, ny, crop: makeCrop(det) };
   app.queue.push(entry);
   processQueue();
 }
@@ -825,6 +888,7 @@ document.addEventListener('click', (e) => {
 
 // ---------------------------------------------------------------- Testschnittstelle (E2E)
 window.__dartsTest = {
+  setZoom(v) { settings.zoom = v; applyZoom(); },
   async calibrate(normPoints, rotation = 0) {
     await ensureCamera();
     app.calib = { points: normPoints, rotation };

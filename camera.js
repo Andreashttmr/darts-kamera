@@ -1,3 +1,5 @@
+import { clampCrop, cropRect, procSizeFor, normToProc, procToNorm } from './crop.js';
+
 // Kamerazugriff im Browser (Safari/iOS, Chrome/Android). Bilder bleiben im Speicher des
 // Geräts – es wird nichts gespeichert oder übertragen.
 
@@ -8,6 +10,7 @@ export class Camera {
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     this.maxWidth = 1280;
+    this.crop = { cx: 0.5, cy: 0.5, z: 1 };
   }
 
   static async listCameras() {
@@ -21,8 +24,9 @@ export class Camera {
     this.stop();
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Dieser Browser erlaubt keinen Kamerazugriff (HTTPS nötig).');
     const video = deviceId
-      ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-      : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+      ? { deviceId: { exact: deviceId }, width: { ideal: 3840 }, height: { ideal: 2160 } }
+      : { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } };
+    // Hohe Auflösung anfordern: Beim Zoomen wird der Ausschnitt in Originalpixeln ausgewertet.
     this.stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
     this.video.srcObject = this.stream;
     this.video.setAttribute('playsinline', '');
@@ -39,23 +43,31 @@ export class Camera {
   }
 
   _resize() {
-    const vw = this.video.videoWidth, vh = this.video.videoHeight;
-    const s = Math.min(1, this.maxWidth / vw);
-    this.canvas.width = Math.round(vw * s);
-    this.canvas.height = Math.round(vh * s);
+    const p = procSizeFor(this.crop, this.video.videoWidth, this.video.videoHeight, this.maxWidth);
+    this.canvas.width = p.width;
+    this.canvas.height = p.height;
   }
 
   setMaxWidth(w) { this.maxWidth = w; if (this.video.videoWidth) this._resize(); }
+  setCrop(crop) { this.crop = clampCrop(crop); if (this.video.videoWidth) this._resize(); }
 
   get procSize() { return { width: this.canvas.width, height: this.canvas.height }; }
   get ready() { return !!(this.stream && this.video.videoWidth); }
+  get videoSize() { return { vw: this.video.videoWidth, vh: this.video.videoHeight }; }
 
-  /** Aktuelles Bild im Verarbeitungsformat (RGBA). */
+  /** Normierte Gesamtbild-Koordinaten <-> Verarbeitungspixel (Ausschnitt). */
+  normToProc(p) { return normToProc(p, this.crop, this.video.videoWidth, this.video.videoHeight, this.procSize); }
+  procToNorm(p) { return procToNorm(p, this.crop, this.video.videoWidth, this.video.videoHeight, this.procSize); }
+
+  /** Aktueller Ausschnitt im Verarbeitungsformat (RGBA). */
   grab() {
     if (!this.ready) return null;
-    if (this.canvas.width !== Math.round(this.video.videoWidth * Math.min(1, this.maxWidth / this.video.videoWidth))) this._resize();
+    const vw = this.video.videoWidth, vh = this.video.videoHeight;
+    const want = procSizeFor(this.crop, vw, vh, this.maxWidth);
+    if (this.canvas.width !== want.width || this.canvas.height !== want.height) this._resize();
     const { width, height } = this.canvas;
-    this.ctx.drawImage(this.video, 0, 0, width, height);
+    const r = cropRect(this.crop, vw, vh);
+    this.ctx.drawImage(this.video, r.x, r.y, r.w, r.h, 0, 0, width, height);
     const img = this.ctx.getImageData(0, 0, width, height);
     return { data: img.data, width, height };
   }
